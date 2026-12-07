@@ -30,7 +30,8 @@ async function parseFile(f) {
       rx: i.transform[4] - view[0], ry: view[3] - i.transform[5],
     }));
     const all = items.map((i) => i.s).join(' ');
-    if (!/Customer Address/.test(all) || !/TAX INVOICE/.test(all)) continue; // skips summary pages etc.
+    // label pages: have "Customer Address" + a product table. Exchange/return labels have no TAX INVOICE part.
+    if (!/Customer Address/.test(all) || !/Product Details/.test(all)) continue; // skips summary pages etc.
 
     const ci = items.findIndex((i) => i.s === 'Customer Address');
     const customer = items[ci + 1] ? items[ci + 1].s : '';
@@ -97,7 +98,7 @@ async function parseFile(f) {
       file: f.id, page: p - 1, customer, courierRaw, payment, soldBy, products,
       qty: products.reduce((a, r) => a + (parseInt(r.qty, 10) || 1), 0),
       sku: products[0].sku, size: products[0].size, color: products[0].color, orderNo: products[0].order,
-      view, ti: ti ? ti.ry : 360, maxRy, pdRy: pd ? pd.ry : 305, pdRx: pd ? pd.rx : 20, hasDate,
+      view, ti: ti ? ti.ry : null, maxRy, pdRy: pd ? pd.ry : 305, pdRx: pd ? pd.rx : 20, hasDate,
     });
   }
   return orders;
@@ -228,7 +229,7 @@ async function buildPdf(orders, o, srcCache) {
     let bottom;
     if (o.keepInvoice && !o.cropWs) { left = v[0]; right = v[2]; top = v[3]; bottom = v[1]; }
     else if (o.keepInvoice) bottom = Math.max(v[1], v[3] - (ord.maxRy + 7.5));
-    else bottom = v[3] - (ord.ti - 14);
+    else bottom = Math.max(v[1], v[3] - (ord.ti != null ? ord.ti - 14 : ord.maxRy + 6)); // no invoice part (exchange label): cut under product row
     right = Math.min(right, v[2]);
     const w = right - left, h = top - bottom;
     const emb = await doc.embedPage(spage, { left, bottom, right, top });
